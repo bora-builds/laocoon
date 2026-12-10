@@ -56,6 +56,18 @@ The second terminal freezes, and the first one starts counting down.
 - Type your password in the **first** window: the file opens.
 - Wait, or type it wrong: **ALARM**.
 
+## Start it automatically
+
+```sh
+sudo laocoon autostart on
+```
+
+Then log out and back in once. From now on Laocoon starts with the computer and
+you don't see anything, until a bait is touched: then a window pops up asking
+for your password.
+
+To stop it starting by itself: `sudo laocoon autostart off`.
+
 ## How severe should it be?
 
 Setup asks this, and you can change it later:

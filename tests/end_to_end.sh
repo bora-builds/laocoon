@@ -9,6 +9,8 @@ WORK="$(mktemp -d)"
 JAIL=/sys/fs/cgroup/laocoon/cgroup.procs
 
 cleanup() {
+    sudo "$BIN" autostart off || true
+    sudo journalctl -u laocoon --no-pager | tail -30 || true
     sudo "$BIN" release || true
     sudo pkill -f "laocoon watch" || true
     echo "----- what laocoon printed -----"
@@ -114,5 +116,33 @@ sleep 2
 grep -q "Their connection has been cut" "$WORK/watch3.log" || fail "the connection was not cut"
 [ ! -e "$WORK/stayed" ] || fail "the intruder carried on"
 if kill -0 "$(cat "$WORK/left-behind")" 2>/dev/null; then fail "what they left behind is still running"; fi
+
+echo "== in the background, the pop-up window takes the password"
+sudo pkill -f "laocoon watch"
+sleep 1
+printf '1\n' | sudo "$BIN" severity
+sudo install -m 755 "$BIN" /usr/local/bin/laocoon
+sudo laocoon autostart on
+sleep 2
+systemctl is-active --quiet laocoon || fail "the service is not running"
+systemctl is-enabled --quiet laocoon || fail "it will not start at boot"
+timeout 20 cat "$BAIT" >"$WORK/popup" &
+reader=$!
+sleep 1
+[ -f /run/laocoon/alert ] || fail "no pop-up was asked for"
+echo hunter22 | laocoon answer
+wait "$reader" || fail "the pop-up password did not let it through"
+grep -q example.com "$WORK/popup" || fail "the file came out empty"
+
+echo "== in the background, no answer still stops it"
+timeout 60 cat "$BAIT" >"$WORK/ignored" 2>/dev/null &
+reader=$!
+sleep 6
+sudo journalctl -u laocoon --no-pager | grep -q ALARM || fail "no alarm"
+[ ! -s "$WORK/ignored" ] || fail "it read the file"
+sudo laocoon release
+if wait "$reader"; then fail "it was allowed to read after release"; fi
+sudo laocoon autostart off
+if systemctl is-active --quiet laocoon; then fail "it is still running"; fi
 
 echo "ALL TESTS PASSED"

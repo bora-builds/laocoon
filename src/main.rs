@@ -5,10 +5,12 @@
 // alarm goes off.
 
 mod alert;
+mod autostart;
 mod baits;
 mod config;
 mod freeze;
 mod password;
+mod popup;
 mod terminal;
 mod watch;
 
@@ -22,6 +24,8 @@ Laocoon - a trap for password stealers
 
   sudo laocoon setup       choose your password and settings
   sudo laocoon watch       start guarding (leave this window open)
+  sudo laocoon autostart on    guard in the background from when you turn on
+  sudo laocoon autostart off   stop doing that
   sudo laocoon baits       change how many fake files there are, and where
   sudo laocoon list        show where the fake files are
   sudo laocoon severity    change how severe it is when time runs out
@@ -31,10 +35,20 @@ Laocoon - a trap for password stealers
 
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
+    let option = std::env::args().nth(2).unwrap_or_default();
+
+    // These two run on your desktop as you, not as root.
+    if command == "popup" {
+        popup::helper();
+    }
+    if command == "answer" {
+        return finish(popup::answer());
+    }
 
     let commands = [
         "setup",
         "watch",
+        "autostart",
         "baits",
         "list",
         "severity",
@@ -54,7 +68,16 @@ fn main() -> ExitCode {
 
     let result = match command.as_str() {
         "setup" => setup(),
-        "watch" => load_settings().and_then(|config| watch::run(&config)),
+        "watch" => watch(option == "--background"),
+        "autostart" => match option.as_str() {
+            "on" => load_settings().and_then(|_| autostart::on()),
+            "off" => {
+                autostart::off();
+                println!("Laocoon won't start by itself any more.");
+                Ok(())
+            }
+            _ => Err("type: sudo laocoon autostart on   (or off)".to_string()),
+        },
         "baits" => change_baits(),
         "severity" => change_severity(),
         "list" => load_settings().map(|config| {
@@ -68,7 +91,10 @@ fn main() -> ExitCode {
         }
         _ => uninstall(),
     };
+    finish(result)
+}
 
+fn finish(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
@@ -76,6 +102,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn watch(background: bool) -> Result<(), String> {
+    if !background && autostart::is_running() {
+        return Err("Laocoon is already running in the background.".to_string());
+    }
+    watch::run(&load_settings()?, background)
 }
 
 /// Prints a question and waits for the answer.
@@ -226,6 +259,7 @@ fn change_baits() -> Result<(), String> {
         .save()
         .map_err(|e| format!("couldn't save the settings: {e}"))?;
     println!("\nDone. If 'laocoon watch' is running, stop it (Ctrl+C) and start it again.");
+    autostart::restart_if_running();
     Ok(())
 }
 
@@ -258,6 +292,7 @@ fn change_severity() -> Result<(), String> {
         .save()
         .map_err(|e| format!("couldn't save the settings: {e}"))?;
     println!("\nDone. If 'laocoon watch' is running, stop it (Ctrl+C) and start it again.");
+    autostart::restart_if_running();
     Ok(())
 }
 
@@ -322,7 +357,9 @@ fn setup() -> Result<(), String> {
         .save()
         .map_err(|e| format!("couldn't save the settings: {e}"))?;
 
-    println!("\nAll set! Now start guarding with:  sudo laocoon watch\n");
+    println!("\nAll set! Start guarding now with:      sudo laocoon watch");
+    println!("Or have it start by itself with:       sudo laocoon autostart on\n");
+    autostart::restart_if_running();
     Ok(())
 }
 
@@ -335,6 +372,7 @@ fn uninstall() -> Result<(), String> {
         }
         baits::remove(&config.baits);
     }
+    autostart::off();
     freeze::release_all();
     freeze::remove();
     std::fs::remove_file(config::PATH).ok();

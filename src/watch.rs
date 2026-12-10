@@ -5,15 +5,23 @@
 // until we say yes or no.
 
 use crate::config::Config;
-use crate::{alert, freeze, password, terminal};
+use crate::{alert, freeze, password, popup, terminal};
 use std::ffi::CString;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::mem::size_of;
+use std::os::unix::net::UnixListener;
 use std::process::Command;
 
-pub fn run(config: &Config) -> Result<(), String> {
+/// In the background there's no window to type into, so passwords come in
+/// through a pop-up instead.
+pub fn run(config: &Config, background: bool) -> Result<(), String> {
     freeze::prepare().map_err(|e| format!("couldn't set up freezing (cgroup v2): {e}"))?;
+    let door = if background {
+        Some(popup::open_door().map_err(|e| format!("couldn't set up the pop-up: {e}"))?)
+    } else {
+        None
+    };
 
     let fanotify = unsafe {
         libc::fanotify_init(
@@ -82,7 +90,7 @@ pub fn run(config: &Config) -> Result<(), String> {
                 continue;
             }
 
-            let allow = event.pid == me || caught(config, event.fd, event.pid);
+            let allow = event.pid == me || caught(config, door.as_ref(), event.fd, event.pid);
 
             let answer = libc::fanotify_response {
                 fd: event.fd,
@@ -105,7 +113,7 @@ pub fn run(config: &Config) -> Result<(), String> {
 }
 
 /// A program opened a bait. Returns true if it's allowed to carry on.
-fn caught(config: &Config, file: i32, pid: i32) -> bool {
+fn caught(config: &Config, door: Option<&UnixListener>, file: i32, pid: i32) -> bool {
     let bait = fs::read_link(format!("/proc/self/fd/{file}"))
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "a bait file".to_string());
@@ -121,17 +129,17 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
         freeze::freeze(pid)
     };
 
-    println!("\n\x1b[1;33mSomething touched your bait!\x1b[0m");
-    println!("  file:       {bait}");
-    println!("  program:    {program} (process {pid})");
-    println!("  started by: {}", describe(parent_of(pid)));
+    let details = format!(
+        "Something touched your bait!\n  file:       {bait}\n  program:    {program} (process {pid})\n  started by: {}",
+        describe(parent_of(pid))
+    );
+    println!("\n{details}");
     match &came_from {
         Ok(_) => println!("  It's frozen. Was this you?\n"),
         Err(e) => println!("  Couldn't freeze it ({e}), but it's still waiting.\n"),
     }
 
-    let typed = terminal::read_secret_before_time_runs_out(config.seconds);
-    if typed.is_some_and(|t| password::check(&t, &config.password_hash)) {
+    if password_given(config, door, &details) {
         println!("  Password correct. Letting it carry on.\n");
         if let Ok(group) = &came_from {
             freeze::thaw(pid, group);
@@ -187,6 +195,27 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
         println!("  To unfreeze it:  sudo laocoon release\n");
     }
     false
+}
+
+/// Runs the countdown, in this window or in a pop-up. True if the right
+/// password was typed in time.
+fn password_given(config: &Config, door: Option<&UnixListener>, details: &str) -> bool {
+    let right = |typed: &str| password::check(typed, &config.password_hash);
+    let Some(door) = door else {
+        return terminal::read_secret_before_time_runs_out(config.seconds)
+            .is_some_and(|typed| right(&typed));
+    };
+    let Some((typed, mut window)) = popup::wait_for_answer(door, config.seconds, details) else {
+        return false;
+    };
+    let correct = right(&typed);
+    let reply = if correct {
+        "Password correct."
+    } else {
+        "Wrong password."
+    };
+    writeln!(window, "{reply}").ok();
+    correct
 }
 
 /// The command a program was started with, like "cat passwords.txt".
