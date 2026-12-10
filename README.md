@@ -30,14 +30,37 @@ Something touched your bait!
 
 ## What it does
 
-- **10 kinds of fake file:** passwords, SSH key, cloud keys, bank details,
-  crypto wallet, backup codes and more
+- **Catches a program the moment it opens a fake file**, before it reads anything
+- **Shows you who did it:** which file, which program, and what started it
+- **Password countdown**, from 3 to 120 seconds
+- **10 kinds of fake file** (below), as many or as few as you like
 - **You choose where they go:** their usual places, hidden in random places with
   random names, or exactly where you say
 - **Four severity levels** for when time runs out (below)
+- **Kills the script** behind the theft, not just the one command
+- **Cuts off SSH intruders**, including anything they left running
 - **Discord alerts** to your phone or computer
 - **Starts at boot** and stays out of the way: a window only pops up when a bait
   is touched
+
+## The fake files
+
+| Pretends to be | Usual place (in your home folder) |
+|---|---|
+| A password list | `passwords.txt` |
+| An SSH key | `.ssh/id_rsa_backup` |
+| Amazon cloud keys | `.aws/credentials.bak` |
+| Bank details | `Documents/bank_details.txt` |
+| A crypto wallet recovery phrase | `Documents/wallet_recovery_phrase.txt` |
+| Two-step login backup codes | `Documents/2fa_backup_codes.txt` |
+| A developer's secrets file | `.env.backup` |
+| A saved Git password | `.git-credentials.bak` |
+| A server cluster login | `.kube/config.bak` |
+| A VPN login | `Documents/vpn_login.txt` |
+
+Everything in them is made up, and Laocoon never overwrites a file of yours.
+
+## Severity levels
 
 | Level | If time runs out |
 |---|---|
@@ -61,6 +84,12 @@ sudo laocoon autostart on
 ```
 
 More detail in [INSTALL.md](INSTALL.md).
+
+## Discord alerts
+
+In Discord, open a channel's settings, go to **Integrations → Webhooks**, make a
+webhook and copy its link. Paste it when `sudo laocoon setup` asks. Keep the link
+private: anyone who has it can post in your channel.
 
 ## Commands
 
