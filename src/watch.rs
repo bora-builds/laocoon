@@ -139,12 +139,30 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
     }
 
     let outcome = if config.kill && !runs_our_window {
+        // Find the scripts first: once the program dies they carry on.
+        let scripts = if config.kill_scripts {
+            scripts_behind(pid)
+        } else {
+            Vec::new()
+        };
+        let names: Vec<String> = scripts.iter().map(|&s| describe(s)).collect();
+        // Scripts go first, so they can't react to their program dying.
+        for &script in scripts.iter().rev() {
+            freeze::kill(script);
+        }
         freeze::kill(pid);
-        "It has been killed."
+        if names.is_empty() {
+            "It has been killed.".to_string()
+        } else {
+            format!(
+                "It has been killed, and so has the script behind it: {}.",
+                names.join(", ")
+            )
+        }
     } else if came_from.is_ok() {
-        "It is still frozen."
+        "It is still frozen.".to_string()
     } else {
-        "It was blocked from reading the file."
+        "It was blocked from reading the file.".to_string()
     };
     alert::sound_alarm(
         &format!("{program} tried to read {bait}. {outcome}"),
@@ -174,6 +192,55 @@ fn describe(pid: i32) -> String {
     }
 }
 
+/// The scripts that ran this program: its parent, the parent's parent and so
+/// on, for as long as they are scripts. It stops at your own shell, the
+/// terminal or the desktop, so killing these never logs you out.
+fn scripts_behind(pid: i32) -> Vec<i32> {
+    let mut scripts = Vec::new();
+    let mut current = parent_of(pid);
+    while current > 1 && !is_our_ancestor(current) && is_script(&arguments(current)) {
+        scripts.push(current);
+        current = parent_of(current);
+    }
+    scripts
+}
+
+/// The words of the command a program was started with.
+fn arguments(pid: i32) -> Vec<String> {
+    let raw = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    raw.split(|&byte| byte == 0)
+        .filter(|word| !word.is_empty())
+        .map(|word| String::from_utf8_lossy(word).into_owned())
+        .collect()
+}
+
+/// Is this a shell or language busy running a script? A shell you type into
+/// isn't, and neither are the system's own scripts.
+fn is_script(command: &[String]) -> bool {
+    let Some((program, rest)) = command.split_first() else {
+        return false;
+    };
+    // "/usr/bin/bash" -> "bash". A login shell calls itself "-bash".
+    let name = program.rsplit('/').next().unwrap_or("").trim_start_matches('-');
+    let runs_scripts = ["sh", "bash", "dash", "zsh", "ksh", "fish", "perl", "ruby", "node"]
+        .contains(&name)
+        || name.starts_with("python");
+    // These mean "a shell for typing into", even though a file name follows.
+    let for_typing = rest
+        .iter()
+        .any(|word| ["-i", "--init-file", "--rcfile"].contains(&word.as_str()));
+    // The first word that isn't an option is the script (or the code) it runs.
+    match rest.iter().find(|word| !word.starts_with('-')) {
+        Some(script) => {
+            runs_scripts
+                && !for_typing
+                && !script.starts_with("/usr/")
+                && !script.starts_with("/etc/")
+        }
+        None => false,
+    }
+}
+
 /// Is this program our parent, or our parent's parent, and so on?
 fn is_our_ancestor(pid: i32) -> bool {
     let mut current = parent_of(std::process::id() as i32);
@@ -193,4 +260,31 @@ fn parent_of(pid: i32) -> i32 {
         .find_map(|line| line.strip_prefix("PPid:"))
         .and_then(|number| number.trim().parse().ok())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script(command: &str) -> bool {
+        let words: Vec<String> = command.split(' ').map(String::from).collect();
+        is_script(&words)
+    }
+
+    #[test]
+    fn scripts_are_recognised() {
+        assert!(script("bash stealer.sh"));
+        assert!(script("/bin/sh -c cat"));
+        assert!(script("python3 /home/me/Downloads/steal.py"));
+    }
+
+    #[test]
+    fn your_shell_and_the_system_are_left_alone() {
+        assert!(!script("bash"));
+        assert!(!script("-bash"));
+        assert!(!script("bash --init-file /home/me/setup.sh"));
+        assert!(!script("/bin/sh /etc/xdg/xfce4/xinitrc"));
+        assert!(!script("xfce4-terminal"));
+        assert!(!script("/sbin/init splash"));
+    }
 }

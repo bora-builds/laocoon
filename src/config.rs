@@ -12,6 +12,8 @@ pub struct Config {
     pub password_hash: String,
     pub seconds: u64,
     pub kill: bool,
+    /// Also kill the script that ran the caught program.
+    pub kill_scripts: bool,
     pub webhook: String,
     /// How the baits were chosen: "usual", "hidden" or "custom".
     pub style: String,
@@ -21,8 +23,13 @@ pub struct Config {
 impl Config {
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "password={}\nseconds={}\nkill={}\nwebhook={}\nstyle={}\n",
-            self.password_hash, self.seconds, self.kill, self.webhook, self.style
+            "password={}\nseconds={}\nkill={}\nkillscripts={}\nwebhook={}\nstyle={}\n",
+            self.password_hash,
+            self.seconds,
+            self.kill,
+            self.kill_scripts,
+            self.webhook,
+            self.style
         );
         for bait in &self.baits {
             text.push_str(&format!("bait={}|{}\n", bait.kind, bait.path));
@@ -35,6 +42,7 @@ impl Config {
             password_hash: String::new(),
             seconds: 10,
             kill: false,
+            kill_scripts: false,
             webhook: String::new(),
             style: "usual".to_string(),
             baits: Vec::new(),
@@ -47,6 +55,7 @@ impl Config {
                 "password" => config.password_hash = value.to_string(),
                 "seconds" => config.seconds = value.parse().ok()?,
                 "kill" => config.kill = value == "true",
+                "killscripts" => config.kill_scripts = value == "true",
                 "webhook" => config.webhook = value.to_string(),
                 "style" => config.style = value.to_string(),
                 "bait" => {
@@ -92,6 +101,7 @@ mod tests {
             password_hash: "$argon2id$v=19$abc".to_string(),
             seconds: 15,
             kill: true,
+            kill_scripts: true,
             webhook: String::new(),
             style: "hidden".to_string(),
             baits: vec![Bait {
@@ -103,6 +113,7 @@ mod tests {
         assert_eq!(loaded.password_hash, config.password_hash);
         assert_eq!(loaded.seconds, 15);
         assert!(loaded.kill);
+        assert!(loaded.kill_scripts);
         assert_eq!(loaded.style, "hidden");
         assert_eq!(loaded.baits, config.baits);
     }

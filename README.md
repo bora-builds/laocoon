@@ -18,6 +18,9 @@ When that happens:
 3. If it was you, type your password and it carries on.
 4. If not, the **alarm** goes off (and can message you on Discord).
 
+You choose what happens to the program: keep it frozen, kill it, or kill it
+and the script that ran it.
+
 ```
 Something touched your bait!
   file:       /home/me/passwords.txt
@@ -64,7 +67,8 @@ I'd rather be honest about this:
 
 - It only catches programs that open the fake files. One that goes straight for
   your real files gets past it.
-- It freezes the program that opened the file, not the one that started it.
+- It only freezes the program that opened the file. It can kill the script that
+  ran it, but not other kinds of program further up.
 - Malware that already has root can just turn it off.
 - It only guards while `laocoon watch` is running.
 - Things like backup tools or file search might set it off.

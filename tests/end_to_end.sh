@@ -12,7 +12,7 @@ cleanup() {
     sudo "$BIN" release || true
     sudo pkill -f "laocoon watch" || true
     echo "----- what laocoon printed -----"
-    cat "$WORK/watch.log" || true
+    cat "$WORK"/watch*.log || true
 }
 trap cleanup EXIT
 
@@ -78,5 +78,19 @@ sleep 6
 [ ! -s "$WORK/silent" ] || fail "it read the file"
 sudo "$BIN" release
 if wait "$reader"; then fail "it was allowed to read after release"; fi
+
+echo "== option 3 kills the script that ran the program too"
+sudo pkill -f "laocoon watch"
+exec 3>&-
+sleep 1
+printf '3\n' | sudo "$BIN" action
+sudo "$BIN" watch </dev/null >"$WORK/watch2.log" 2>&1 &
+sleep 2
+# If the script survives its stolen file being refused, it leaves a note.
+printf 'cat "%s"\necho survived >"%s"\n' "$BAIT" "$WORK/survived" >"$WORK/stealer.sh"
+timeout 60 bash "$WORK/stealer.sh" >/dev/null 2>&1 || true
+sleep 1
+grep -q "so has the script behind it" "$WORK/watch2.log" || fail "the script was not killed"
+[ ! -e "$WORK/survived" ] || fail "the script carried on"
 
 echo "ALL TESTS PASSED"

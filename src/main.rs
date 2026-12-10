@@ -24,6 +24,7 @@ Laocoon - a trap for password stealers
   sudo laocoon watch       start guarding (leave this window open)
   sudo laocoon baits       change how many fake files there are, and where
   sudo laocoon list        show where the fake files are
+  sudo laocoon action      change what happens when time runs out
   sudo laocoon release    unfreeze everything that got caught
   sudo laocoon uninstall   remove the fake files and settings
 ";
@@ -31,7 +32,15 @@ Laocoon - a trap for password stealers
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
 
-    let commands = ["setup", "watch", "baits", "list", "release", "uninstall"];
+    let commands = [
+        "setup",
+        "watch",
+        "baits",
+        "list",
+        "action",
+        "release",
+        "uninstall",
+    ];
     if !commands.contains(&command.as_str()) {
         println!("{HELP}");
         return ExitCode::SUCCESS;
@@ -47,6 +56,7 @@ fn main() -> ExitCode {
         "setup" => setup(),
         "watch" => load_settings().and_then(|config| watch::run(&config)),
         "baits" => change_baits(),
+        "action" => change_action(),
         "list" => load_settings().map(|config| {
             for bait in config.baits {
                 println!("{}", bait.path);
@@ -219,6 +229,32 @@ fn change_baits() -> Result<(), String> {
     Ok(())
 }
 
+/// Asks what to do when time runs out. Returns (kill it?, kill the script too?).
+fn choose_action() -> Result<(bool, bool), String> {
+    println!("What should happen if time runs out?");
+    println!("   1 = keep the program frozen");
+    println!("   2 = kill the program");
+    println!("   3 = kill the program AND the script that ran it");
+    loop {
+        match ask("   Choose [1]: ")?.as_str() {
+            "" | "1" => return Ok((false, false)),
+            "2" => return Ok((true, false)),
+            "3" => return Ok((true, true)),
+            _ => println!("   Type 1, 2 or 3."),
+        }
+    }
+}
+
+fn change_action() -> Result<(), String> {
+    let mut config = load_settings()?;
+    (config.kill, config.kill_scripts) = choose_action()?;
+    config
+        .save()
+        .map_err(|e| format!("couldn't save the settings: {e}"))?;
+    println!("\nDone. If 'laocoon watch' is running, stop it (Ctrl+C) and start it again.");
+    Ok(())
+}
+
 fn setup() -> Result<(), String> {
     println!("\nWelcome to Laocoon! A few quick questions.\n");
     let old = Config::load();
@@ -249,7 +285,8 @@ fn setup() -> Result<(), String> {
     };
 
     // 3. What to do when time runs out
-    let kill = ask("3. If time runs out: 1 = keep it frozen, 2 = kill it [1]: ")? == "2";
+    print!("3. ");
+    let (kill, kill_scripts) = choose_action()?;
 
     // 4. Discord
     let webhook = loop {
@@ -269,6 +306,7 @@ fn setup() -> Result<(), String> {
         password_hash: password::hash(&password)?,
         seconds,
         kill,
+        kill_scripts,
         webhook,
         style,
         baits,

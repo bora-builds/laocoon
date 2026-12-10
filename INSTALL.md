@@ -56,6 +56,15 @@ The second terminal freezes, and the first one starts counting down.
 - Type your password in the **first** window: the file opens.
 - Wait, or type it wrong: **ALARM**.
 
+## Killing the script too
+
+```sh
+sudo laocoon action
+```
+
+Pick **3** and, as well as the program that opened the bait, Laocoon kills the
+script that ran it. Your own terminal and desktop are left alone.
+
 ## Changing the fake files
 
 ```sh
