@@ -14,12 +14,9 @@ does, it's probably up to no good.
 When that happens:
 
 1. The program is **frozen** before it can read anything.
-2. A **10 second countdown** starts.
+2. A **countdown** starts (10 seconds unless you change it).
 3. If it was you, type your password and it carries on.
-4. If not, the **alarm** goes off (and can message you on Discord).
-
-You choose how severe it is: freeze the program, kill it, kill it and the
-script that ran it, or do all that and cut off anyone who got in over SSH.
+4. If not, the **alarm** goes off.
 
 ```
 Something touched your bait!
@@ -31,6 +28,24 @@ Something touched your bait!
     7 seconds left. Type your password:
 ```
 
+## What it does
+
+- **10 kinds of fake file:** passwords, SSH key, cloud keys, bank details,
+  crypto wallet, backup codes and more
+- **You choose where they go:** their usual places, hidden in random places with
+  random names, or exactly where you say
+- **Four severity levels** for when time runs out (below)
+- **Discord alerts** to your phone or computer
+- **Starts at boot** and stays out of the way: a window only pops up when a bait
+  is touched
+
+| Level | If time runs out |
+|---|---|
+| 1, low | The program is frozen |
+| 2, medium | The program is killed |
+| 3, high | The program and the script that ran it are killed |
+| 4, maximum | All that, and if they got in over SSH, their whole connection is killed |
+
 ## Install
 
 ```sh
@@ -41,14 +56,24 @@ wget -qO- https://raw.githubusercontent.com/bora-builds/laocoon/main/install.sh 
 sudo laocoon setup
 ```
 
+```sh
+sudo laocoon autostart on
+```
+
 More detail in [INSTALL.md](INSTALL.md).
 
-## The baits
+## Commands
 
-There are 10 kinds: passwords, SSH key, cloud keys, bank details, crypto wallet,
-login backup codes and more. You choose how many you want, and whether they go
-in their usual places, get hidden in random places with random names, or go
-exactly where you say.
+| Command | What it does |
+|---|---|
+| `sudo laocoon setup` | Choose your password and settings |
+| `sudo laocoon watch` | Guard in this terminal window |
+| `sudo laocoon autostart on` / `off` | Guard in the background from boot |
+| `sudo laocoon baits` | Change how many fake files there are, and where |
+| `sudo laocoon list` | Show where the fake files are |
+| `sudo laocoon severity` | Change what happens when time runs out |
+| `sudo laocoon release` | Unfreeze everything that got caught |
+| `sudo laocoon uninstall` | Remove the fake files and settings |
 
 ## How it works
 
@@ -58,8 +83,14 @@ exactly where you say.
 | Watching | Uses **fanotify**, so the kernel pauses a program while it's opening a bait | `src/watch.rs` |
 | Freezing | Uses **cgroups**, so only root can unfreeze it | `src/freeze.rs` |
 | Countdown | Waits for your password with a time limit | `src/terminal.rs` |
+| Pop-up | The background trap asks a desktop helper to open a window, and checks what's typed in it | `src/popup.rs` |
+| Startup | A **systemd** service | `src/autostart.rs` |
 | Password | Only an **Argon2 hash** is saved, never the password | `src/password.rs` |
 | Alarm | Terminal message and Discord | `src/alert.rs` |
+
+Every change is tested on a real Linux machine by GitHub Actions, including a
+pretend intruder logging in over SSH and getting thrown off
+(`tests/end_to_end.sh`).
 
 ## What it can't do
 
@@ -68,16 +99,16 @@ I'd rather be honest about this:
 - It only catches programs that open the fake files. One that goes straight for
   your real files gets past it.
 - It only freezes the program that opened the file. It can kill the script that
-  ran it, but not other kinds of program further up.
+  ran it and cut an SSH connection, but it doesn't stop someone logging in again.
 - Malware that already has root can just turn it off.
-- It only guards while `laocoon watch` is running.
+- Malware on your own desktop could try to imitate the pop-up to steal your
+  Laocoon password.
 - Things like backup tools or file search might set it off.
 
 It's a learning project, not a replacement for real security software.
 
 ## Ideas for later
 
-- Run in the background and show a pop-up instead of needing a terminal
 - Block the program's internet too
 - Let you mark programs you trust
 

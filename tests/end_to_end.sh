@@ -138,7 +138,8 @@ echo "== in the background, no answer still stops it"
 timeout 60 cat "$BAIT" >"$WORK/ignored" 2>/dev/null &
 reader=$!
 sleep 6
-sudo journalctl -u laocoon --no-pager | grep -q ALARM || fail "no alarm"
+# (-a: the log hides lines with colour codes in them without it.)
+sudo journalctl -u laocoon -a --no-pager | grep ALARM >/dev/null || fail "no alarm"
 [ ! -s "$WORK/ignored" ] || fail "it read the file"
 sudo laocoon release
 if wait "$reader"; then fail "it was allowed to read after release"; fi
