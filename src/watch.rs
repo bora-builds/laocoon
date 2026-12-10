@@ -221,9 +221,15 @@ fn is_script(command: &[String]) -> bool {
         return false;
     };
     // "/usr/bin/bash" -> "bash". A login shell calls itself "-bash".
-    let name = program.rsplit('/').next().unwrap_or("").trim_start_matches('-');
-    let runs_scripts = ["sh", "bash", "dash", "zsh", "ksh", "fish", "perl", "ruby", "node"]
-        .contains(&name)
+    let name = program
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_start_matches('-');
+    let runs_scripts = [
+        "sh", "bash", "dash", "zsh", "ksh", "fish", "perl", "ruby", "node",
+    ]
+    .contains(&name)
         || name.starts_with("python");
     // These mean "a shell for typing into", even though a file name follows.
     let for_typing = rest
