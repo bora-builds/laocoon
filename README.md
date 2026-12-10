@@ -18,8 +18,8 @@ When that happens:
 3. If it was you, type your password and it carries on.
 4. If not, the **alarm** goes off (and can message you on Discord).
 
-You choose what happens to the program: keep it frozen, kill it, or kill it
-and the script that ran it.
+You choose how severe it is: freeze the program, kill it, kill it and the
+script that ran it, or do all that and log you out.
 
 ```
 Something touched your bait!

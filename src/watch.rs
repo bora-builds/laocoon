@@ -10,6 +10,7 @@ use std::ffi::CString;
 use std::fs;
 use std::io;
 use std::mem::size_of;
+use std::process::Command;
 
 pub fn run(config: &Config) -> Result<(), String> {
     freeze::prepare().map_err(|e| format!("couldn't set up freezing (cgroup v2): {e}"))?;
@@ -109,6 +110,8 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "a bait file".to_string());
     let program = describe(pid);
+    // Find out whose it is now, while it's still alive.
+    let owner = owner_of(pid);
 
     // Freeze first, ask questions later. The one exception: if this program is
     // what's running our own window (like the terminal), freezing it would stop
@@ -164,10 +167,18 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
     } else {
         "It was blocked from reading the file.".to_string()
     };
+    // Only real people get logged out. Numbers under 1000 are the system's own
+    // accounts, and logging those out would break the computer.
+    let logging_out = config.logout && owner >= 1000;
+    let extra = if logging_out { " Logging out." } else { "" };
+    // The alarm goes first: logging out closes this window too.
     alert::sound_alarm(
-        &format!("{program} tried to read {bait}. {outcome}"),
+        &format!("{program} tried to read {bait}. {outcome}{extra}"),
         &config.webhook,
     );
+    if logging_out {
+        log_out(owner);
+    }
     if !config.kill && came_from.is_ok() {
         println!("  To unfreeze it:  sudo laocoon release\n");
     }
@@ -190,6 +201,27 @@ fn describe(pid: i32) -> String {
     } else {
         clean.trim().to_string()
     }
+}
+
+/// Ends every session that user has, like pressing "Log Out".
+fn log_out(user: u32) {
+    let result = Command::new("loginctl")
+        .args(["terminate-user", &user.to_string()])
+        .status();
+    if !result.is_ok_and(|status| status.success()) {
+        println!("  Couldn't log out.");
+    }
+}
+
+/// The number of the user a program belongs to (0 is root).
+fn owner_of(pid: i32) -> u32 {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))
+        .and_then(|numbers| numbers.split_whitespace().next())
+        .and_then(|number| number.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The scripts that ran this program: its parent, the parent's parent and so

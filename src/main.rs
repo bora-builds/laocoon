@@ -24,7 +24,7 @@ Laocoon - a trap for password stealers
   sudo laocoon watch       start guarding (leave this window open)
   sudo laocoon baits       change how many fake files there are, and where
   sudo laocoon list        show where the fake files are
-  sudo laocoon action      change what happens when time runs out
+  sudo laocoon severity    change how severe it is when time runs out
   sudo laocoon release    unfreeze everything that got caught
   sudo laocoon uninstall   remove the fake files and settings
 ";
@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         "watch",
         "baits",
         "list",
-        "action",
+        "severity",
         "release",
         "uninstall",
     ];
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
         "setup" => setup(),
         "watch" => load_settings().and_then(|config| watch::run(&config)),
         "baits" => change_baits(),
-        "action" => change_action(),
+        "severity" => change_severity(),
         "list" => load_settings().map(|config| {
             for bait in config.baits {
                 println!("{}", bait.path);
@@ -229,25 +229,31 @@ fn change_baits() -> Result<(), String> {
     Ok(())
 }
 
-/// Asks what to do when time runs out. Returns (kill it?, kill the script too?).
-fn choose_action() -> Result<(bool, bool), String> {
-    println!("What should happen if time runs out?");
-    println!("   1 = keep the program frozen");
-    println!("   2 = kill the program");
-    println!("   3 = kill the program AND the script that ran it");
+/// Asks how strict to be when time runs out. Returns a level from 1 to 4.
+/// Each level does everything the one before it does, and more.
+fn choose_severity() -> Result<u8, String> {
+    println!("How severe should it be if time runs out?");
+    println!("   1 = low:     freeze the program");
+    println!("   2 = medium:  kill the program");
+    println!("   3 = high:    kill the program and the script that ran it");
+    println!("   4 = maximum: all that, then LOG YOU OUT (unsaved work is lost)");
     loop {
         match ask("   Choose [1]: ")?.as_str() {
-            "" | "1" => return Ok((false, false)),
-            "2" => return Ok((true, false)),
-            "3" => return Ok((true, true)),
-            _ => println!("   Type 1, 2 or 3."),
+            "" | "1" => return Ok(1),
+            "2" => return Ok(2),
+            "3" => return Ok(3),
+            "4" => return Ok(4),
+            _ => println!("   Type 1, 2, 3 or 4."),
         }
     }
 }
 
-fn change_action() -> Result<(), String> {
+fn change_severity() -> Result<(), String> {
     let mut config = load_settings()?;
-    (config.kill, config.kill_scripts) = choose_action()?;
+    let level = choose_severity()?;
+    config.kill = level >= 2;
+    config.kill_scripts = level >= 3;
+    config.logout = level >= 4;
     config
         .save()
         .map_err(|e| format!("couldn't save the settings: {e}"))?;
@@ -286,7 +292,7 @@ fn setup() -> Result<(), String> {
 
     // 3. What to do when time runs out
     print!("3. ");
-    let (kill, kill_scripts) = choose_action()?;
+    let level = choose_severity()?;
 
     // 4. Discord
     let webhook = loop {
@@ -305,8 +311,9 @@ fn setup() -> Result<(), String> {
     let config = Config {
         password_hash: password::hash(&password)?,
         seconds,
-        kill,
-        kill_scripts,
+        kill: level >= 2,
+        kill_scripts: level >= 3,
+        logout: level >= 4,
         webhook,
         style,
         baits,

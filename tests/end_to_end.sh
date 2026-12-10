@@ -79,11 +79,15 @@ sleep 6
 sudo "$BIN" release
 if wait "$reader"; then fail "it was allowed to read after release"; fi
 
-echo "== option 3 kills the script that ran the program too"
+echo "== level 3 kills the script that ran the program too"
 sudo pkill -f "laocoon watch"
 exec 3>&-
 sleep 1
-printf '3\n' | sudo "$BIN" action
+# (Level 4 logs you out, which would end the test, so it only checks it saves.)
+printf '4\n' | sudo "$BIN" severity
+sudo grep -qx 'logout=true' /etc/laocoon.conf || fail "level 4 was not saved"
+printf '3\n' | sudo "$BIN" severity
+sudo grep -qx 'logout=false' /etc/laocoon.conf || fail "level 3 still logs out"
 sudo "$BIN" watch </dev/null >"$WORK/watch2.log" 2>&1 &
 sleep 2
 # If the script survives its stolen file being refused, it leaves a note.

@@ -14,6 +14,8 @@ pub struct Config {
     pub kill: bool,
     /// Also kill the script that ran the caught program.
     pub kill_scripts: bool,
+    /// Also log out whoever ran the caught program.
+    pub logout: bool,
     pub webhook: String,
     /// How the baits were chosen: "usual", "hidden" or "custom".
     pub style: String,
@@ -23,11 +25,12 @@ pub struct Config {
 impl Config {
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "password={}\nseconds={}\nkill={}\nkillscripts={}\nwebhook={}\nstyle={}\n",
+            "password={}\nseconds={}\nkill={}\nkillscripts={}\nlogout={}\nwebhook={}\nstyle={}\n",
             self.password_hash,
             self.seconds,
             self.kill,
             self.kill_scripts,
+            self.logout,
             self.webhook,
             self.style
         );
@@ -43,6 +46,7 @@ impl Config {
             seconds: 10,
             kill: false,
             kill_scripts: false,
+            logout: false,
             webhook: String::new(),
             style: "usual".to_string(),
             baits: Vec::new(),
@@ -56,6 +60,7 @@ impl Config {
                 "seconds" => config.seconds = value.parse().ok()?,
                 "kill" => config.kill = value == "true",
                 "killscripts" => config.kill_scripts = value == "true",
+                "logout" => config.logout = value == "true",
                 "webhook" => config.webhook = value.to_string(),
                 "style" => config.style = value.to_string(),
                 "bait" => {
@@ -102,6 +107,7 @@ mod tests {
             seconds: 15,
             kill: true,
             kill_scripts: true,
+            logout: true,
             webhook: String::new(),
             style: "hidden".to_string(),
             baits: vec![Bait {
@@ -114,6 +120,7 @@ mod tests {
         assert_eq!(loaded.seconds, 15);
         assert!(loaded.kill);
         assert!(loaded.kill_scripts);
+        assert!(loaded.logout);
         assert_eq!(loaded.style, "hidden");
         assert_eq!(loaded.baits, config.baits);
     }

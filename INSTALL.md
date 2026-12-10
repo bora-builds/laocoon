@@ -56,14 +56,22 @@ The second terminal freezes, and the first one starts counting down.
 - Type your password in the **first** window: the file opens.
 - Wait, or type it wrong: **ALARM**.
 
-## Killing the script too
+## How severe should it be?
+
+Setup asks this, and you can change it later:
 
 ```sh
-sudo laocoon action
+sudo laocoon severity
 ```
 
-Pick **3** and, as well as the program that opened the bait, Laocoon kills the
-script that ran it. Your own terminal and desktop are left alone.
+| Level | If time runs out |
+|---|---|
+| 1, low | The program is frozen |
+| 2, medium | The program is killed |
+| 3, high | The program and the script that ran it are killed |
+| 4, maximum | All that, then you're logged out. Unsaved work is lost |
+
+After a level 4 alarm, log back in and start `sudo laocoon watch` again.
 
 ## Changing the fake files
 
