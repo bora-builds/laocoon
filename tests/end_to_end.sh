@@ -83,11 +83,7 @@ echo "== level 3 kills the script that ran the program too"
 sudo pkill -f "laocoon watch"
 exec 3>&-
 sleep 1
-# (Level 4 logs you out, which would end the test, so it only checks it saves.)
-printf '4\n' | sudo "$BIN" severity
-sudo grep -qx 'logout=true' /etc/laocoon.conf || fail "level 4 was not saved"
 printf '3\n' | sudo "$BIN" severity
-sudo grep -qx 'logout=false' /etc/laocoon.conf || fail "level 3 still logs out"
 sudo "$BIN" watch </dev/null >"$WORK/watch2.log" 2>&1 &
 sleep 2
 # If the script survives its stolen file being refused, it leaves a note.
@@ -96,5 +92,27 @@ timeout 60 bash "$WORK/stealer.sh" >/dev/null 2>&1 || true
 sleep 1
 grep -q "so has the script behind it" "$WORK/watch2.log" || fail "the script was not killed"
 [ ! -e "$WORK/survived" ] || fail "the script carried on"
+
+echo "== level 4 cuts off someone who came in over SSH"
+sudo pkill -f "laocoon watch"
+sleep 1
+printf '4\n' | sudo "$BIN" severity
+sudo systemctl start ssh
+chmod go-w "$HOME"
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+ssh-keygen -q -t ed25519 -N '' -f "$WORK/key"
+cat "$WORK/key.pub" >>"$HOME/.ssh/authorized_keys"
+chmod 600 "$HOME/.ssh/authorized_keys"
+sudo "$BIN" watch </dev/null >"$WORK/watch3.log" 2>&1 &
+sleep 2
+# The intruder leaves something running, then goes for the passwords.
+intrusion="sleep 300 </dev/null >/dev/null 2>&1 & echo \$! >$WORK/left-behind; cat $BAIT; echo stayed >$WORK/stayed"
+timeout 40 ssh -i "$WORK/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    "$(id -un)@127.0.0.1" "$intrusion" || true
+sleep 2
+grep -q "Their connection has been cut" "$WORK/watch3.log" || fail "the connection was not cut"
+[ ! -e "$WORK/stayed" ] || fail "the intruder carried on"
+if kill -0 "$(cat "$WORK/left-behind")" 2>/dev/null; then fail "what they left behind is still running"; fi
 
 echo "ALL TESTS PASSED"

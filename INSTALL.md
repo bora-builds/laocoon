@@ -69,9 +69,9 @@ sudo laocoon severity
 | 1, low | The program is frozen |
 | 2, medium | The program is killed |
 | 3, high | The program and the script that ran it are killed |
-| 4, maximum | All that, then you're logged out. Unsaved work is lost |
+| 4, maximum | All that, and if they got in over SSH, their whole connection is killed |
 
-After a level 4 alarm, log back in and start `sudo laocoon watch` again.
+Level 4 never logs you out of the computer you're sitting at.
 
 ## Changing the fake files
 

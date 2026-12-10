@@ -19,7 +19,7 @@ When that happens:
 4. If not, the **alarm** goes off (and can message you on Discord).
 
 You choose how severe it is: freeze the program, kill it, kill it and the
-script that ran it, or do all that and log you out.
+script that ran it, or do all that and cut off anyone who got in over SSH.
 
 ```
 Something touched your bait!

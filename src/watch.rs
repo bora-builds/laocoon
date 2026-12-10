@@ -110,8 +110,6 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "a bait file".to_string());
     let program = describe(pid);
-    // Find out whose it is now, while it's still alive.
-    let owner = owner_of(pid);
 
     // Freeze first, ask questions later. The one exception: if this program is
     // what's running our own window (like the terminal), freezing it would stop
@@ -167,17 +165,23 @@ fn caught(config: &Config, file: i32, pid: i32) -> bool {
     } else {
         "It was blocked from reading the file.".to_string()
     };
-    // Only real people get logged out. Numbers under 1000 are the system's own
-    // accounts, and logging those out would break the computer.
-    let logging_out = config.logout && owner >= 1000;
-    let extra = if logging_out { " Logging out." } else { "" };
-    // The alarm goes first: logging out closes this window too.
+    // Did it come from someone logged in from another computer? The group it
+    // was in before we froze it says which login it belongs to.
+    let intruder = match &came_from {
+        Ok(group) if config.cut_off => session_in(group).filter(|s| is_remote(s)),
+        _ => None,
+    };
+    let extra = if intruder.is_some() {
+        " Cutting off their connection."
+    } else {
+        ""
+    };
     alert::sound_alarm(
         &format!("{program} tried to read {bait}. {outcome}{extra}"),
         &config.webhook,
     );
-    if logging_out {
-        log_out(owner);
+    if let Some(session) = intruder {
+        cut_off(&session);
     }
     if !config.kill && came_from.is_ok() {
         println!("  To unfreeze it:  sudo laocoon release\n");
@@ -203,25 +207,35 @@ fn describe(pid: i32) -> String {
     }
 }
 
-/// Ends every session that user has, like pressing "Log Out".
-fn log_out(user: u32) {
-    let result = Command::new("loginctl")
-        .args(["terminate-user", &user.to_string()])
-        .status();
-    if !result.is_ok_and(|status| status.success()) {
-        println!("  Couldn't log out.");
-    }
+/// Picks the login number out of a group like
+/// "/user.slice/user-1000.slice/session-7.scope".
+fn session_in(group: &str) -> Option<String> {
+    group
+        .split('/')
+        .find_map(|part| part.strip_prefix("session-")?.strip_suffix(".scope"))
+        .map(String::from)
 }
 
-/// The number of the user a program belongs to (0 is root).
-fn owner_of(pid: i32) -> u32 {
-    let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-    status
-        .lines()
-        .find_map(|line| line.strip_prefix("Uid:"))
-        .and_then(|numbers| numbers.split_whitespace().next())
-        .and_then(|number| number.parse().ok())
-        .unwrap_or(0)
+/// Is that login from another computer, such as over SSH? Sitting at the
+/// keyboard doesn't count, so you never get thrown off your own desktop.
+fn is_remote(session: &str) -> bool {
+    Command::new("loginctl")
+        .args(["show-session", session, "--property=Remote", "--value"])
+        .output()
+        .is_ok_and(|answer| answer.stdout.starts_with(b"yes"))
+}
+
+/// Kills everything in that login, including the connection itself and
+/// anything they left running.
+fn cut_off(session: &str) {
+    let result = Command::new("loginctl")
+        .args(["kill-session", session, "--signal=KILL"])
+        .status();
+    if result.is_ok_and(|status| status.success()) {
+        println!("  Their connection has been cut.");
+    } else {
+        println!("  Couldn't cut their connection.");
+    }
 }
 
 /// The scripts that ran this program: its parent, the parent's parent and so
@@ -307,6 +321,13 @@ mod tests {
     fn script(command: &str) -> bool {
         let words: Vec<String> = command.split(' ').map(String::from).collect();
         is_script(&words)
+    }
+
+    #[test]
+    fn the_login_number_is_found() {
+        let group = "/user.slice/user-1000.slice/session-7.scope";
+        assert_eq!(session_in(group), Some("7".to_string()));
+        assert_eq!(session_in("/system.slice/cron.service"), None);
     }
 
     #[test]

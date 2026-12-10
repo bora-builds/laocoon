@@ -236,7 +236,7 @@ fn choose_severity() -> Result<u8, String> {
     println!("   1 = low:     freeze the program");
     println!("   2 = medium:  kill the program");
     println!("   3 = high:    kill the program and the script that ran it");
-    println!("   4 = maximum: all that, then LOG YOU OUT (unsaved work is lost)");
+    println!("   4 = maximum: all that, and if they got in over SSH, cut them off");
     loop {
         match ask("   Choose [1]: ")?.as_str() {
             "" | "1" => return Ok(1),
@@ -253,7 +253,7 @@ fn change_severity() -> Result<(), String> {
     let level = choose_severity()?;
     config.kill = level >= 2;
     config.kill_scripts = level >= 3;
-    config.logout = level >= 4;
+    config.cut_off = level >= 4;
     config
         .save()
         .map_err(|e| format!("couldn't save the settings: {e}"))?;
@@ -313,7 +313,7 @@ fn setup() -> Result<(), String> {
         seconds,
         kill: level >= 2,
         kill_scripts: level >= 3,
-        logout: level >= 4,
+        cut_off: level >= 4,
         webhook,
         style,
         baits,
