@@ -16,7 +16,9 @@ main() {
 
     if command -v apt-get >/dev/null 2>&1; then
         echo "==> Installing the tools needed to build it"
-        sudo apt-get update -qq
+        # A fresh Linux can still list its install disc as a source, which makes
+        # "update" fail. The online sources still work, so carry on.
+        sudo apt-get update -qq || echo "(one package source didn't work, carrying on)"
         sudo apt-get install -y -qq build-essential curl
     fi
 
