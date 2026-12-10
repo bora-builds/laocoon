@@ -70,7 +70,9 @@ mod tests {
 
     #[test]
     fn only_discord_links_are_accepted() {
-        assert!(is_discord_webhook("https://discord.com/api/webhooks/123/abc_-"));
+        assert!(is_discord_webhook(
+            "https://discord.com/api/webhooks/123/abc_-"
+        ));
         assert!(!is_discord_webhook("https://example.com/"));
         assert!(!is_discord_webhook("https://discord.com/api/webhooks/\"x"));
     }
