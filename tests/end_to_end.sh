@@ -18,8 +18,32 @@ trap cleanup EXIT
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-# password, again, 3 seconds, keep frozen, no Discord
-printf 'hunter22\nhunter22\n3\n1\n\n' | sudo "$BIN" setup
+# password, again, 3 seconds, keep frozen, no Discord, 5 random baits
+printf 'hunter22\nhunter22\n3\n1\n\n1\n5\n' | sudo "$BIN" setup
+
+list() { sudo "$BIN" list | sort; }
+all_exist() { list | while IFS= read -r f; do sudo test -f "$f" || exit 1; done; }
+
+echo "== 5 baits, then 4: one is removed and the other 4 stay"
+list >"$WORK/five"
+[ "$(wc -l <"$WORK/five")" = 5 ] || fail "expected 5 baits"
+all_exist || fail "a bait is missing"
+printf '1\n4\n' | sudo "$BIN" baits
+list >"$WORK/four"
+[ "$(wc -l <"$WORK/four")" = 4 ] || fail "expected 4 baits"
+[ -z "$(comm -13 "$WORK/five" "$WORK/four")" ] || fail "a different bait appeared"
+removed="$(comm -23 "$WORK/five" "$WORK/four")"
+[ ! -e "$removed" ] || fail "the dropped bait is still there"
+
+echo "== hidden mode"
+printf '2\n10\n' | sudo "$BIN" baits
+[ "$(list | wc -l)" = 10 ] || fail "expected 10 hidden baits"
+all_exist || fail "a hidden bait is missing"
+
+echo "== advanced mode: just the password list, where we say"
+printf '3\n1\n~/passwords.txt\n' | sudo "$BIN" baits
+[ "$(list)" = "$BAIT" ] || fail "advanced mode put it somewhere else"
+all_exist || fail "the chosen bait is missing"
 
 mkfifo "$WORK/keyboard"
 sudo "$BIN" watch <"$WORK/keyboard" >"$WORK/watch.log" 2>&1 &

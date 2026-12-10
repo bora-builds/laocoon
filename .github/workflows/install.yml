@@ -1,0 +1,15 @@
+# Checks that the one-line install works on a fresh machine.
+name: install
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: wget -qO- https://raw.githubusercontent.com/bora-builds/laocoon/main/install.sh | sh
+      - run: laocoon

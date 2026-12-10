@@ -12,6 +12,7 @@ mod password;
 mod terminal;
 mod watch;
 
+use baits::{Bait, KINDS};
 use config::Config;
 use std::io::Write;
 use std::process::ExitCode;
@@ -21,14 +22,17 @@ Laocoon - a trap for password stealers
 
   sudo laocoon setup       choose your password and settings
   sudo laocoon watch       start guarding (leave this window open)
-  sudo laocoon release     unfreeze everything that got caught
+  sudo laocoon baits       change how many fake files there are, and where
+  sudo laocoon list        show where the fake files are
+  sudo laocoon release    unfreeze everything that got caught
   sudo laocoon uninstall   remove the fake files and settings
 ";
 
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
 
-    if !["setup", "watch", "release", "uninstall"].contains(&command.as_str()) {
+    let commands = ["setup", "watch", "baits", "list", "release", "uninstall"];
+    if !commands.contains(&command.as_str()) {
         println!("{HELP}");
         return ExitCode::SUCCESS;
     }
@@ -41,10 +45,13 @@ fn main() -> ExitCode {
 
     let result = match command.as_str() {
         "setup" => setup(),
-        "watch" => match Config::load() {
-            Some(config) => watch::run(&config),
-            None => Err("Run 'sudo laocoon setup' first.".to_string()),
-        },
+        "watch" => load_settings().and_then(|config| watch::run(&config)),
+        "baits" => change_baits(),
+        "list" => load_settings().map(|config| {
+            for bait in config.baits {
+                println!("{}", bait.path);
+            }
+        }),
         "release" => {
             println!("Unfroze {} program(s).", freeze::release_all());
             Ok(())
@@ -76,8 +83,144 @@ fn ask_secret(question: &str) -> Result<String, String> {
     terminal::read_secret().ok_or_else(|| "no answer given".to_string())
 }
 
+fn load_settings() -> Result<Config, String> {
+    Config::load().ok_or_else(|| "Run 'sudo laocoon setup' first.".to_string())
+}
+
+/// Asks how the fake files should be chosen, then makes them. Returns the
+/// style picked and the baits that now exist.
+fn choose_baits(old: &[Bait], old_style: &str) -> Result<(String, Vec<Bait>), String> {
+    let user = baits::real_user();
+    println!(
+        "How should the fake files be chosen? There are {} kinds.",
+        KINDS.len()
+    );
+    println!("   1 = random ones, in their usual places");
+    println!("   2 = random ones, hidden in random places with random names");
+    println!("   3 = advanced: I'll choose which ones and where they go");
+    let usual_answer = match old_style {
+        "hidden" => "2",
+        "custom" => "3",
+        _ => "1",
+    };
+    let style = loop {
+        let mut answer = ask(&format!("   Choose [{usual_answer}]: "))?;
+        if answer.is_empty() {
+            answer = usual_answer.to_string();
+        }
+        match answer.as_str() {
+            "1" => break "usual",
+            "2" => break "hidden",
+            "3" => break "custom",
+            _ => println!("   Type 1, 2 or 3."),
+        }
+    };
+
+    let wanted = if style == "custom" {
+        choose_by_hand(&user, old)?
+    } else {
+        let usual_count = if old.is_empty() { 5 } else { old.len() };
+        let count = loop {
+            let answer = ask(&format!(
+                "   How many? (1 to {}) [{usual_count}]: ",
+                KINDS.len()
+            ))?;
+            if answer.is_empty() {
+                break usual_count;
+            }
+            match answer.parse::<usize>() {
+                Ok(n) if (1..=KINDS.len()).contains(&n) => break n,
+                _ => println!("   Pick a number from 1 to {}.", KINDS.len()),
+            }
+        };
+        // Same style as before: keep what you have and just add or remove.
+        // Different style: start again.
+        let keep = if style == old_style {
+            old.to_vec()
+        } else {
+            Vec::new()
+        };
+        let available = baits::candidates(&user.home, style == "hidden", old);
+        baits::pick(keep, count, available, &mut baits::random_below)
+    };
+
+    println!();
+    let planted =
+        baits::apply(&user, old, wanted).map_err(|e| format!("couldn't make the files: {e}"))?;
+    Ok((style.to_string(), planted))
+}
+
+/// Advanced mode: you pick each file and where it goes.
+fn choose_by_hand(user: &baits::User, old: &[Bait]) -> Result<Vec<Bait>, String> {
+    println!();
+    for (number, kind) in KINDS.iter().enumerate() {
+        println!("   {:>2}. {}", number + 1, kind.about);
+    }
+    let numbers = loop {
+        let answer = ask("   Type the numbers you want, like 1 4 7: ")?;
+        let parsed: Option<Vec<usize>> = answer
+            .split([' ', ','])
+            .filter(|word| !word.is_empty())
+            .map(|word| word.parse().ok().filter(|n| (1..=KINDS.len()).contains(n)))
+            .collect();
+        match parsed {
+            Some(mut numbers) if !numbers.is_empty() => {
+                numbers.sort();
+                numbers.dedup();
+                break numbers;
+            }
+            _ => println!("   Use numbers from 1 to {}.", KINDS.len()),
+        }
+    };
+
+    println!("\n   Now where they go. Press Enter to accept the place shown.");
+    let mut chosen: Vec<Bait> = Vec::new();
+    for number in numbers {
+        let kind = &KINDS[number - 1];
+        let suggested = old
+            .iter()
+            .find(|b| b.kind == kind.id)
+            .map(|b| b.path.clone())
+            .unwrap_or_else(|| user.home.join(kind.usual).display().to_string());
+        loop {
+            let mut answer = ask(&format!("   {} [{suggested}]: ", kind.about))?;
+            if answer.is_empty() {
+                answer = suggested.clone();
+            }
+            let Some(path) = baits::custom_path(&user.home, &answer) else {
+                println!("   It has to be a file inside your home folder.");
+                continue;
+            };
+            let shown = path.display().to_string();
+            let ours = old.iter().any(|b| b.path == shown);
+            if (baits::is_taken(&path) && !ours) || chosen.iter().any(|b| b.path == shown) {
+                println!("   There's already a file there. Pick another name.");
+                continue;
+            }
+            chosen.push(Bait {
+                kind: kind.id.to_string(),
+                path: shown,
+            });
+            break;
+        }
+    }
+    Ok(chosen)
+}
+
+fn change_baits() -> Result<(), String> {
+    let mut config = load_settings()?;
+    let (style, baits) = choose_baits(&config.baits, &config.style)?;
+    config.style = style;
+    config.baits = baits;
+    config
+        .save()
+        .map_err(|e| format!("couldn't save the settings: {e}"))?;
+    println!("\nDone. If 'laocoon watch' is running, stop it (Ctrl+C) and start it again.");
+    Ok(())
+}
+
 fn setup() -> Result<(), String> {
-    println!("\nWelcome to Laocoon! Four quick questions.\n");
+    println!("\nWelcome to Laocoon! A few quick questions.\n");
     let old = Config::load();
 
     // 1. Password
@@ -117,16 +260,17 @@ fn setup() -> Result<(), String> {
         println!("   That isn't a Discord webhook link.");
     };
 
-    println!("\nMaking the fake files...");
-    let old_baits = old.map(|c| c.baits).unwrap_or_default();
-    let baits = baits::plant(&baits::real_user(), &old_baits)
-        .map_err(|e| format!("couldn't make the fake files: {e}"))?;
+    // 5. The fake files
+    print!("5. ");
+    let (old_baits, old_style) = old.map(|c| (c.baits, c.style)).unwrap_or_default();
+    let (style, baits) = choose_baits(&old_baits, &old_style)?;
 
     let config = Config {
         password_hash: password::hash(&password)?,
         seconds,
         kill,
         webhook,
+        style,
         baits,
     };
     config

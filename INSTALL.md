@@ -2,36 +2,34 @@
 
 You need a Linux computer or virtual machine. Ubuntu 22.04 or newer is a good choice.
 
-## 1. Get the code
+## 1. Install it
+
+Open a terminal and paste this:
 
 ```sh
-sudo apt update
-sudo apt install -y git gh
-gh auth login
-gh repo clone bora-builds/laocoon
-cd laocoon
-```
-
-(`gh auth login` is only needed while the project is private.)
-
-## 2. Install it
-
-```sh
-sh install.sh
+wget -qO- https://raw.githubusercontent.com/bora-builds/laocoon/main/install.sh | sh
 ```
 
 The first time takes a few minutes, because it installs Rust.
 
-## 3. Set it up
+## 2. Set it up
 
 ```sh
 sudo laocoon setup
 ```
 
-It asks you four things: a password, how long the countdown is, what to do when
-time runs out, and (if you want) a Discord webhook.
+It asks you for:
 
-## 4. Start the trap
+1. A password
+2. How long the countdown is
+3. What to do when time runs out
+4. A Discord webhook (optional)
+5. How to choose the fake files:
+   - **random**, in their usual places
+   - **hidden**: random files, random folders, random names
+   - **advanced**: you choose which ones and where they go
+
+## 3. Start the trap
 
 ```sh
 sudo laocoon watch
@@ -39,9 +37,15 @@ sudo laocoon watch
 
 Leave this window open.
 
-## 5. Try to steal something
+## 4. Try to steal something
 
-Open a **second** terminal and run:
+Open a **second** terminal. See where your baits are:
+
+```sh
+sudo laocoon list
+```
+
+Then open one of them with `cat`, for example:
 
 ```sh
 cat ~/passwords.txt
@@ -52,11 +56,14 @@ The second terminal freezes, and the first one starts counting down.
 - Type your password in the **first** window: the file opens.
 - Wait, or type it wrong: **ALARM**.
 
-You can also run the pretend stealer, which goes after all the fake files:
+## Changing the fake files
 
 ```sh
-sh demo/fake_stealer.sh
+sudo laocoon baits
 ```
+
+Ask for fewer and it removes random ones. Ask for more and it adds random ones.
+Restart `sudo laocoon watch` afterwards.
 
 ## If something is stuck
 

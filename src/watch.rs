@@ -28,7 +28,7 @@ pub fn run(config: &Config) -> Result<(), String> {
     }
 
     let mut guarded = 0;
-    for bait in &config.baits {
+    for bait in config.baits.iter().map(|b| &b.path) {
         let Ok(path) = CString::new(bait.as_str()) else {
             continue;
         };

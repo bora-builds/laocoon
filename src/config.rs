@@ -1,6 +1,7 @@
 // The settings file. It's plain text, one "name=value" per line, and only
 // root can read it.
 
+use crate::baits::Bait;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -12,17 +13,19 @@ pub struct Config {
     pub seconds: u64,
     pub kill: bool,
     pub webhook: String,
-    pub baits: Vec<String>,
+    /// How the baits were chosen: "usual", "hidden" or "custom".
+    pub style: String,
+    pub baits: Vec<Bait>,
 }
 
 impl Config {
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "password={}\nseconds={}\nkill={}\nwebhook={}\n",
-            self.password_hash, self.seconds, self.kill, self.webhook
+            "password={}\nseconds={}\nkill={}\nwebhook={}\nstyle={}\n",
+            self.password_hash, self.seconds, self.kill, self.webhook, self.style
         );
         for bait in &self.baits {
-            text.push_str(&format!("bait={bait}\n"));
+            text.push_str(&format!("bait={}|{}\n", bait.kind, bait.path));
         }
         text
     }
@@ -33,6 +36,7 @@ impl Config {
             seconds: 10,
             kill: false,
             webhook: String::new(),
+            style: "usual".to_string(),
             baits: Vec::new(),
         };
         for line in text.lines() {
@@ -44,7 +48,15 @@ impl Config {
                 "seconds" => config.seconds = value.parse().ok()?,
                 "kill" => config.kill = value == "true",
                 "webhook" => config.webhook = value.to_string(),
-                "bait" => config.baits.push(value.to_string()),
+                "style" => config.style = value.to_string(),
+                "bait" => {
+                    // "kind|path". The first version only saved the path.
+                    let (kind, path) = value.split_once('|').unwrap_or(("", value));
+                    config.baits.push(Bait {
+                        kind: kind.to_string(),
+                        path: path.to_string(),
+                    });
+                }
                 _ => {}
             }
         }
@@ -81,12 +93,17 @@ mod tests {
             seconds: 15,
             kill: true,
             webhook: String::new(),
-            baits: vec!["/home/me/passwords.txt".to_string()],
+            style: "hidden".to_string(),
+            baits: vec![Bait {
+                kind: "passwords".to_string(),
+                path: "/home/me/passwords.txt".to_string(),
+            }],
         };
         let loaded = Config::from_text(&config.to_text()).unwrap();
         assert_eq!(loaded.password_hash, config.password_hash);
         assert_eq!(loaded.seconds, 15);
         assert!(loaded.kill);
+        assert_eq!(loaded.style, "hidden");
         assert_eq!(loaded.baits, config.baits);
     }
 

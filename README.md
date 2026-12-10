@@ -30,7 +30,22 @@ Something touched your bait!
 
 ## Install
 
-See [INSTALL.md](INSTALL.md). It's about four commands.
+```sh
+wget -qO- https://raw.githubusercontent.com/bora-builds/laocoon/main/install.sh | sh
+```
+
+```sh
+sudo laocoon setup
+```
+
+More detail in [INSTALL.md](INSTALL.md).
+
+## The baits
+
+There are 10 kinds: passwords, SSH key, cloud keys, bank details, crypto wallet,
+login backup codes and more. You choose how many you want, and whether they go
+in their usual places, get hidden in random places with random names, or go
+exactly where you say.
 
 ## How it works
 
