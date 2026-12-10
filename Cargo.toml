@@ -1,0 +1,9 @@
+[package]
+name = "laocoon"
+version = "0.1.0"
+edition = "2021"
+description = "A trap for password stealers on Linux"
+
+[dependencies]
+libc = "0.2"     # talking to the Linux kernel
+argon2 = "0.5"   # storing the password safely

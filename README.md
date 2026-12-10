@@ -1,2 +1,70 @@
-# laocoon
-A trap for trojans: fake files that raise the alarm when something opens them
+# Laocoon
+
+**A trap for password stealers on Linux.**
+
+Laocoon was the Trojan priest who warned everyone not to trust the wooden horse.
+Nobody listened. This program is meant to be a bit harder to ignore.
+
+## The idea
+
+A lot of malware just goes looking through your files for passwords and keys.
+So I leave some fake ones lying around. You never open them, so if something
+does, it's probably up to no good.
+
+When that happens:
+
+1. The program is **frozen** before it can read anything.
+2. A **10 second countdown** starts.
+3. If it was you, type your password and it carries on.
+4. If not, the **alarm** goes off (and can message you on Discord).
+
+```
+Something touched your bait!
+  file:       /home/me/passwords.txt
+  program:    cat /home/me/passwords.txt (process 4242)
+  started by: bash
+  It's frozen. Was this you?
+
+    7 seconds left. Type your password:
+```
+
+## Install
+
+See [INSTALL.md](INSTALL.md). It's about four commands.
+
+## How it works
+
+| Part | What it does | File |
+|---|---|---|
+| Baits | Makes the fake files, without ever overwriting a real one | `src/baits.rs` |
+| Watching | Uses **fanotify**, so the kernel pauses a program while it's opening a bait | `src/watch.rs` |
+| Freezing | Uses **cgroups**, so only root can unfreeze it | `src/freeze.rs` |
+| Countdown | Waits for your password with a time limit | `src/terminal.rs` |
+| Password | Only an **Argon2 hash** is saved, never the password | `src/password.rs` |
+| Alarm | Terminal message and Discord | `src/alert.rs` |
+
+## What it can't do
+
+I'd rather be honest about this:
+
+- It only catches programs that open the fake files. One that goes straight for
+  your real files gets past it.
+- It freezes the program that opened the file, not the one that started it.
+- Malware that already has root can just turn it off.
+- It only guards while `laocoon watch` is running.
+- Things like backup tools or file search might set it off.
+
+It's a learning project, not a replacement for real security software.
+
+## Ideas for later
+
+- Run in the background and show a pop-up instead of needing a terminal
+- Block the program's internet too
+- Let you mark programs you trust
+
+## Credits
+
+The idea comes from [A Better Antivirus](https://github.com/vulnix0x4/a-better-antivirus)
+by vulnix0x4, which does this properly and does far more. I wanted to build a
+small version in Rust to understand how it works. I used AI (Claude) to help me
+write it.
